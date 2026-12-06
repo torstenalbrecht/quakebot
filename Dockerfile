@@ -1,0 +1,28 @@
+# Quake-1-Bot mit LLM. Baut Quakespasm und (optional) die freien LibreQuake-Daten.
+#   docker build -t quakebot .                         # mit LibreQuake
+#   docker build -t quakebot --build-arg LIBREQUAKE=0 . # nur Engine, eigene id1 mounten
+FROM ubuntu:24.04 AS build
+ARG LIBREQUAKE=1
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      git ca-certificates build-essential cmake g++ libsdl2-dev libvorbis-dev libgl-dev \
+      libembree-dev libtbb-dev zlib1g-dev && rm -rf /var/lib/apt/lists/*
+COPY scripts/build_librequake.sh /build.sh
+RUN if [ "$LIBREQUAKE" = "1" ]; then OUT=/quake bash /build.sh; \
+    else mkdir -p /quake/qroot/id1 && cd /tmp && git clone --depth 1 https://github.com/sezero/quakespasm.git \
+         && make -C quakespasm/Quake USE_SDL2=1 USE_CODEC_MP3=0 && cp quakespasm/Quake/quakespasm /quake/; fi \
+ && mkdir -p /out/qroot && cp /quake/quakespasm /out/ \
+ && cp -rL /quake/qroot/id1 /out/qroot/id1
+
+FROM python:3.13-slim
+RUN apt-get update && apt-get install -y --no-install-recommends libsdl2-2.0-0 libvorbisfile3 libgl1 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /out /quake
+WORKDIR /app
+COPY pyproject.toml README.md ./
+COPY quakebot ./quakebot
+COPY training ./training
+RUN pip install --no-cache-dir .
+ENV QUAKE_ENGINE=/quake/quakespasm QUAKE_BASEDIR=/quake/qroot
+EXPOSE 26000/udp
+ENTRYPOINT ["quakebot"]
+CMD ["dm-bots", "--map", "lqdm1", "--bots", "3"]

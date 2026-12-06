@@ -1,93 +1,158 @@
-# quakebot
+# quakebot – ein LLM spielt Quake 1
 
-
-
-## Getting started
-
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+Ein Bot, der sich wie ein normaler Spieler mit einem Quake-Server verbindet und
+wählbar die **Story** spielt oder **Deathmatch** – gegen **Bots** oder gegen
+**menschliche Spieler**.
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.com/torstenalbrecht/quakebot.git
-git branch -M main
-git push -uf origin main
+quakebot campaign   --map e1m1 --difficulty 1                 # Story
+quakebot dm-bots    --map dm4 --bots 3                        # Deathmatch gegen Bots
+quakebot dm-players --server 203.0.113.7:26000                # einem Server mit Menschen beitreten
+quakebot dm-players --host --map dm4 --slots 8                # selbst hosten, Freunde joinen
 ```
 
-## Integrate with your tools
+## Warum nicht „nur ein LLM“?
 
-* [Set up project integrations](https://gitlab.com/torstenalbrecht/quakebot/-/settings/integrations)
+Ein LLM braucht pro Entscheidung 0,3–3 Sekunden, Quake verlangt Reaktionen in
+Millisekunden. Deshalb zwei Ebenen:
 
-## Collaborate with your team
+| Ebene | Takt | Was sie tut |
+|---|---|---|
+| **LLM-Stratege** (`strategist.py`) | alle ~3 s, im Hintergrund-Thread | bekommt eine Textlage (HP, Munition, Punktestand, sichtbare Gegner, Items, verschlossene Türen + Hinweistexte, Schalter und was sie auslösen) und wählt per JSON ein Ziel **aus einer nummerierten Liste**, dazu Aggression und optional einen Chat-Spruch |
+| **Reflex-Schicht** (`reflex.py`) | 20 Hz | Zielen mit Vorhalt für Projektile, Waffenwahl nach Distanz, Circle-Strafing, Ausweichen, Respawn, Wegfolgen |
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+Das LLM kann keine Koordinaten erfinden: es wählt nur IDs, die der Code vorher
+geprüft hat. Fällt das LLM aus oder ist zu langsam, spielt der Bot mit der
+eingebauten Heuristik weiter.
 
-## Test and Deploy
+## Wie der Bot die Welt sieht
 
-Use the built-in continuous integration in GitLab.
+Ohne Bildschirm und ohne Engine-Patch:
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+- **`net.py` / `protocol.py`** – vollständiger NetQuake-Client in reinem Python
+  (Protokoll 15, FitzQuake 666, RMQ 999). Läuft gegen Quakespasm, vkQuake,
+  Ironwail, QSS und andere NetQuake-Server.
+- **`bsp.py`** – liest die Karte (BSP29/BSP2, auch aus `pak0.pak`/`pak1.pak`/`.pk3`):
+  Kollisions-Hulls für Sichtlinien, Entity-Lump für Items, Schalter, Türen, Ausgänge.
+- **`nav.py`** – A*-Pfadplaner direkt auf der Kollisionsgeometrie (16er-Gitter):
+  Treppen, Hochspringen bis 45 Einheiten, Weitsprünge über Gruben, Schwimmen in
+  Wasser/Schleim, Lava wird gemieden. **Lifte** (`func_plat` und nach oben
+  fahrende Türen): Bot stellt sich drauf und wartet. **Teleporter**
+  (`trigger_teleport` → Ziel; nur ausgelöste Teleporter werden ignoriert). Türen, die nur per Schalter aufgehen,
+  gelten als geschlossen, bis der Bot sieht, dass sie sich bewegt haben.
+  `func_wall`s werden je nach Modus/Schwierigkeit berücksichtigt.
+- **`world.py`** – Gegner (Spieler/Monster, Leichen werden erkannt), Item-Status
+  inkl. Respawn-Schätzung, Ziel-Liste für das LLM.
 
 ## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+Nur Python-Standardbibliothek, keine Abhängigkeiten:
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+```bash
+pip install .
+```
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+Du brauchst eine Quake-Engine für den Server und Spieldaten:
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+- **Eigenes Quake** (Steam/GOG): `--basedir /pfad/zu/Quake` (der Ordner mit `id1/pak0.pak`).
+  Dann funktionieren die Original-Maps `e1m1`, `dm4` usw.
+- **Komplett frei**: `scripts/build_librequake.sh` baut Quakespasm und die
+  LibreQuake-Daten (progs.dat + Maps `lqdm1…4`, `lqdm8`, `lqdm11`, `lq_e1m1…3`).
+  Die freien Texturen-WADs werden dabei nicht kompiliert – für Bots egal,
+  menschliche Mitspieler sehen dann aber fehlende Texturen. Für schöne Optik
+  ein LibreQuake-Release herunterladen oder eigenes Quake nutzen.
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+```bash
+OUT=$HOME/quake bash scripts/build_librequake.sh
+quakebot dm-bots --engine ~/quake/quakespasm --basedir ~/quake/qroot --map lqdm1 --bots 3
+```
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+Oder per Docker: `docker compose up --build` (siehe `docker-compose.yml`).
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+## LLM-Backends
 
-## License
-For open source projects, say how it is licensed.
+`--llm` bzw. Umgebungsvariable `QUAKEBOT_LLM`:
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+| Wert | Hinweis |
+|---|---|
+| `ollama:qwen2.5:7b` (Standard) | lokal, `OLLAMA_URL` (Default `http://localhost:11434`); ~7B reicht, die Entscheidungen sind klein |
+| `anthropic:claude-haiku-5-5` | `ANTHROPIC_API_KEY` setzen; schnell, löst Story-Rätsel deutlich besser |
+| `openai:<modell>` | jeder OpenAI-kompatible Endpunkt (llama.cpp, vLLM, LM Studio) über `OPENAI_BASE_URL` |
+| `none` | reine Heuristik, kein LLM |
+
+`--think 3` = Sekunden zwischen Entscheidungen. Bei Story lohnt ein stärkeres
+Modell, bei Deathmatch zählt eher Geschwindigkeit.
+
+## Optionen (Auswahl)
+
+| Option | Wirkung |
+|---|---|
+| `--skill 0..1` | Zielgeschwindigkeit/-genauigkeit. Gegen Menschen fair: 0.4–0.6 |
+| `--aggression 0..1` | Startwert, das LLM passt ihn laufend an |
+| `--chat` | LLM darf im Spiel chatten (`say`) |
+| `--bots N`, `--bot-skill`, `--bot-llm` | Gegner im Modus `dm-bots` (standardmäßig ohne LLM) |
+| `--slots N` | freie Plätze für Menschen/Zuschauer auf dem lokalen Server |
+| `--game lq1` | Mod-Verzeichnis |
+| `--duration 300` | nach N Sekunden beenden und Ergebnis ausgeben |
+| `--record daten.jsonl` | jede Entscheidung + Ergebnis nach 10 s als Trainingsdaten speichern |
+| `--explore-rate 0.2` | Anteil zufälliger Zielwahl, damit die Daten auch Alternativen enthalten |
+
+## Eigenes Quake-LLM trainieren
+
+Der Ordner `training/` enthält die komplette Pipeline: Daten mit `--record`
+sammeln, mit `build_dataset.py` filtern (Ergebnis-Filter, Lehrer-Modell, DPO-Paare),
+mit `finetune.py` ein kleines Modell (z. B. Qwen2.5-1.5B) per LoRA trainieren,
+als GGUF in Ollama laden. Details: `training/README.md`.
+
+Zuschauen oder mitspielen: Quake starten, Konsole, `connect <server-ip>:26000`.
+
+## Getestet
+
+Gegen Quakespasm 0.97.1 als Dedicated Server mit LibreQuake-Daten:
+
+- **Deathmatch** (`lqdm1`, LLM-Bot gegen 3 Heuristik-Bots, 2 min):
+  LLM-Bot 15 Frags / 12 Tode, Gegner 4–10 Frags. Sammelt Waffen, Rüstung und
+  Megahealth, respawnt, wechselt Waffen.
+- **Lifte/Teleporter** (`lqdm8`, `lqdm11`): Bot mit festen Zielen, die nur per
+  Lift oder Teleporter erreichbar sind: 6/6 erreicht (Lift mit 672 und 400
+  Einheiten Hub, 4 Teleporterziele).
+- **Story** (`lq_e1m1`): Bot erkundet den Startbereich mit Weitsprüngen und
+  Treppen und bekämpft Monster. Dieser LibreQuake-Level startet allerdings mit
+  einer Rätselkette (Tor öffnet sich „von der anderen Seite“, Schleimkanal).
+  Das ist genau der Teil, den ein gutes LLM über die Tür-/Schalter-Hinweise
+  lösen soll. Mit den Original-Maps (`e1m1`) nicht getestet, da kommerziell.
+- Die LLM-Anbindung wurde mit einem simulierten Ollama-Endpunkt getestet
+  (Hintergrund-Thread, JSON-Parsing, Fallback), nicht mit einem echten Modell.
+
+## Bekannte Grenzen / nächste Schritte
+
+- Mehrere Bots auf einem Rechner: NetQuake-Server werfen einen Client raus,
+  wenn sich ein zweiter von derselben IP verbindet. Lokal bindet daher jeder Bot
+  an eine eigene Loopback-Adresse (127.0.0.2, .3 …). Das funktioniert unter Linux
+  bzw. in Docker. Gegen entfernte Server also ein Bot pro IP.
+- `func_train` (Plattformen auf Bahnen) und nur per Trigger aktivierbare
+  Teleporter/Lifte werden nicht genutzt.
+- Die Reflex-Schicht ist regelbasiert. Sie lässt sich später durch eine per
+  Reinforcement Learning trainierte Policy ersetzen (gleiche `Command`-Schnittstelle).
+- QuakeWorld-Server (anderes Protokoll) werden nicht unterstützt.
+
+## Aufbau
+
+```
+quakebot/
+  net.py         UDP-Transport, reliable/unreliable, Handshake
+  protocol.py    Server-Nachrichten parsen, clc_move bauen
+  state.py       Spielzustand
+  bsp.py         Karten, PAK/PK3, Kollision, Entities
+  nav.py         Wegpunkte, Grid-A*, Sprünge, Schwimmen, Türen
+  knowledge.py   Monster, Items, Waffen
+  world.py       Gegner/Items/Ziele, Text-Lage fürs LLM
+  reflex.py      20-Hz-Steuerung
+  strategist.py  LLM-Backends + Prompt
+  agent.py       ein Bot = ein Client
+  cli.py         Modi
+training/
+  build_dataset.py   Aufzeichnungen -> SFT/DPO-Datensatz
+  finetune.py        LoRA-Training (GPU)
+  Modelfile          Ollama-Import
+```
