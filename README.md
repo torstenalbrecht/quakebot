@@ -1,158 +1,160 @@
-# quakebot – ein LLM spielt Quake 1
+**English** · [Deutsch](README.de.md)
 
-Ein Bot, der sich wie ein normaler Spieler mit einem Quake-Server verbindet und
-wählbar die **Story** spielt oder **Deathmatch** – gegen **Bots** oder gegen
-**menschliche Spieler**.
+# quakebot – an LLM plays Quake 1
+
+A bot that connects to a Quake server like a normal player and plays
+either the **campaign** or **deathmatch**, against **bots** or against
+**human players**.
 
 ```
-quakebot campaign   --map e1m1 --difficulty 1                 # Story
-quakebot dm-bots    --map dm4 --bots 3                        # Deathmatch gegen Bots
-quakebot dm-players --server 203.0.113.7:26000                # einem Server mit Menschen beitreten
-quakebot dm-players --host --map dm4 --slots 8                # selbst hosten, Freunde joinen
+quakebot campaign   --map e1m1 --difficulty 1                 # campaign
+quakebot dm-bots    --map dm4 --bots 3                        # deathmatch against bots
+quakebot dm-players --server 203.0.113.7:26000                # join a server with humans
+quakebot dm-players --host --map dm4 --slots 8                # host it yourself, friends join
 ```
 
-## Warum nicht „nur ein LLM“?
+## Why not "just an LLM"?
 
-Ein LLM braucht pro Entscheidung 0,3–3 Sekunden, Quake verlangt Reaktionen in
-Millisekunden. Deshalb zwei Ebenen:
+An LLM needs 0.3–3 seconds per decision; Quake demands reactions in
+milliseconds. Hence two layers:
 
-| Ebene | Takt | Was sie tut |
+| Layer | Rate | What it does |
 |---|---|---|
-| **LLM-Stratege** (`strategist.py`) | alle ~3 s, im Hintergrund-Thread | bekommt eine Textlage (HP, Munition, Punktestand, sichtbare Gegner, Items, verschlossene Türen + Hinweistexte, Schalter und was sie auslösen) und wählt per JSON ein Ziel **aus einer nummerierten Liste**, dazu Aggression und optional einen Chat-Spruch |
-| **Reflex-Schicht** (`reflex.py`) | 20 Hz | Zielen mit Vorhalt für Projektile, Waffenwahl nach Distanz, Circle-Strafing, Ausweichen, Respawn, Wegfolgen |
+| **LLM strategist** (`strategist.py`) | every ~3 s, in a background thread | gets a text situation report (HP, ammo, score, visible enemies, items, locked doors + hint texts, switches and what they trigger) and picks a goal via JSON **from a numbered list**, plus aggression and optionally a chat line |
+| **Reflex layer** (`reflex.py`) | 20 Hz | aiming with lead for projectiles, weapon choice by distance, circle strafing, dodging, respawn, path following |
 
-Das LLM kann keine Koordinaten erfinden: es wählt nur IDs, die der Code vorher
-geprüft hat. Fällt das LLM aus oder ist zu langsam, spielt der Bot mit der
-eingebauten Heuristik weiter.
+The LLM can't invent coordinates: it only picks IDs that the code has
+validated beforehand. If the LLM fails or is too slow, the bot keeps playing with the
+built-in heuristic.
 
-## Wie der Bot die Welt sieht
+## How the bot sees the world
 
-Ohne Bildschirm und ohne Engine-Patch:
+No screen and no engine patch:
 
-- **`net.py` / `protocol.py`** – vollständiger NetQuake-Client in reinem Python
-  (Protokoll 15, FitzQuake 666, RMQ 999). Läuft gegen Quakespasm, vkQuake,
-  Ironwail, QSS und andere NetQuake-Server.
-- **`bsp.py`** – liest die Karte (BSP29/BSP2, auch aus `pak0.pak`/`pak1.pak`/`.pk3`):
-  Kollisions-Hulls für Sichtlinien, Entity-Lump für Items, Schalter, Türen, Ausgänge.
-- **`nav.py`** – A*-Pfadplaner direkt auf der Kollisionsgeometrie (16er-Gitter):
-  Treppen, Hochspringen bis 45 Einheiten, Weitsprünge über Gruben, Schwimmen in
-  Wasser/Schleim, Lava wird gemieden. **Lifte** (`func_plat` und nach oben
-  fahrende Türen): Bot stellt sich drauf und wartet. **Teleporter**
-  (`trigger_teleport` → Ziel; nur ausgelöste Teleporter werden ignoriert). Türen, die nur per Schalter aufgehen,
-  gelten als geschlossen, bis der Bot sieht, dass sie sich bewegt haben.
-  `func_wall`s werden je nach Modus/Schwierigkeit berücksichtigt.
-- **`world.py`** – Gegner (Spieler/Monster, Leichen werden erkannt), Item-Status
-  inkl. Respawn-Schätzung, Ziel-Liste für das LLM.
+- **`net.py` / `protocol.py`**: a complete NetQuake client in pure Python
+  (protocol 15, FitzQuake 666, RMQ 999). Works against Quakespasm, vkQuake,
+  Ironwail, QSS and other NetQuake servers.
+- **`bsp.py`**: reads the map (BSP29/BSP2, also from `pak0.pak`/`pak1.pak`/`.pk3`):
+  collision hulls for line of sight, entity lump for items, switches, doors, exits.
+- **`nav.py`**: A* path planner directly on the collision geometry (16-unit grid):
+  stairs, jumping up to 45 units, long jumps over pits, swimming in
+  water/slime, lava is avoided. **Lifts** (`func_plat` and doors moving
+  upwards): the bot steps on and waits. **Teleporters**
+  (`trigger_teleport` → destination; only triggered teleporters are ignored). Doors that only open via a switch
+  count as closed until the bot sees that they have moved.
+  `func_wall`s are taken into account depending on mode/difficulty.
+- **`world.py`**: enemies (players/monsters, corpses are recognised), item status
+  including respawn estimate, goal list for the LLM.
 
 ## Installation
 
-Nur Python-Standardbibliothek, keine Abhängigkeiten:
+Python standard library only, no dependencies:
 
 ```bash
 pip install .
 ```
 
-Du brauchst eine Quake-Engine für den Server und Spieldaten:
+You need a Quake engine for the server and game data:
 
-- **Eigenes Quake** (Steam/GOG): `--basedir /pfad/zu/Quake` (der Ordner mit `id1/pak0.pak`).
-  Dann funktionieren die Original-Maps `e1m1`, `dm4` usw.
-- **Komplett frei**: `scripts/build_librequake.sh` baut Quakespasm und die
-  LibreQuake-Daten (progs.dat + Maps `lqdm1…4`, `lqdm8`, `lqdm11`, `lq_e1m1…3`).
-  Die freien Texturen-WADs werden dabei nicht kompiliert – für Bots egal,
-  menschliche Mitspieler sehen dann aber fehlende Texturen. Für schöne Optik
-  ein LibreQuake-Release herunterladen oder eigenes Quake nutzen.
+- **Your own Quake** (Steam/GOG): `--basedir /path/to/Quake` (the folder with `id1/pak0.pak`).
+  Then the original maps `e1m1`, `dm4` etc. work.
+- **Completely free**: `scripts/build_librequake.sh` builds Quakespasm and the
+  LibreQuake data (progs.dat + maps `lqdm1…4`, `lqdm8`, `lqdm11`, `lq_e1m1…3`).
+  The free texture WADs aren't compiled in the process; that doesn't matter for bots,
+  but human players will see missing textures. For proper visuals,
+  download a LibreQuake release or use your own Quake.
 
 ```bash
 OUT=$HOME/quake bash scripts/build_librequake.sh
 quakebot dm-bots --engine ~/quake/quakespasm --basedir ~/quake/qroot --map lqdm1 --bots 3
 ```
 
-Oder per Docker: `docker compose up --build` (siehe `docker-compose.yml`).
+Or with Docker: `docker compose up --build` (see `docker-compose.yml`).
 
-## LLM-Backends
+## LLM backends
 
-`--llm` bzw. Umgebungsvariable `QUAKEBOT_LLM`:
+`--llm` or the environment variable `QUAKEBOT_LLM`:
 
-| Wert | Hinweis |
+| Value | Note |
 |---|---|
-| `ollama:qwen2.5:7b` (Standard) | lokal, `OLLAMA_URL` (Default `http://localhost:11434`); ~7B reicht, die Entscheidungen sind klein |
-| `anthropic:claude-haiku-5-5` | `ANTHROPIC_API_KEY` setzen; schnell, löst Story-Rätsel deutlich besser |
-| `openai:<modell>` | jeder OpenAI-kompatible Endpunkt (llama.cpp, vLLM, LM Studio) über `OPENAI_BASE_URL` |
-| `none` | reine Heuristik, kein LLM |
+| `ollama:qwen2.5:7b` (default) | local, `OLLAMA_URL` (default `http://localhost:11434`); ~7B is enough, the decisions are small |
+| `anthropic:claude-haiku-5-5` | set `ANTHROPIC_API_KEY`; fast, solves campaign puzzles much better |
+| `openai:<model>` | any OpenAI-compatible endpoint (llama.cpp, vLLM, LM Studio) via `OPENAI_BASE_URL` |
+| `none` | pure heuristic, no LLM |
 
-`--think 3` = Sekunden zwischen Entscheidungen. Bei Story lohnt ein stärkeres
-Modell, bei Deathmatch zählt eher Geschwindigkeit.
+`--think 3` = seconds between decisions. For the campaign a stronger
+model pays off; for deathmatch speed matters more.
 
-## Optionen (Auswahl)
+## Options (selection)
 
-| Option | Wirkung |
+| Option | Effect |
 |---|---|
-| `--skill 0..1` | Zielgeschwindigkeit/-genauigkeit. Gegen Menschen fair: 0.4–0.6 |
-| `--aggression 0..1` | Startwert, das LLM passt ihn laufend an |
-| `--chat` | LLM darf im Spiel chatten (`say`) |
-| `--bots N`, `--bot-skill`, `--bot-llm` | Gegner im Modus `dm-bots` (standardmäßig ohne LLM) |
-| `--slots N` | freie Plätze für Menschen/Zuschauer auf dem lokalen Server |
-| `--game lq1` | Mod-Verzeichnis |
-| `--duration 300` | nach N Sekunden beenden und Ergebnis ausgeben |
-| `--record daten.jsonl` | jede Entscheidung + Ergebnis nach 10 s als Trainingsdaten speichern |
-| `--explore-rate 0.2` | Anteil zufälliger Zielwahl, damit die Daten auch Alternativen enthalten |
+| `--skill 0..1` | Aiming speed/accuracy. Fair against humans: 0.4–0.6 |
+| `--aggression 0..1` | Starting value; the LLM adjusts it continuously |
+| `--chat` | LLM may chat in the game (`say`) |
+| `--bots N`, `--bot-skill`, `--bot-llm` | Opponents in `dm-bots` mode (without an LLM by default) |
+| `--slots N` | Free slots for humans/spectators on the local server |
+| `--game lq1` | Mod directory |
+| `--duration 300` | Stop after N seconds and print the result |
+| `--record data.jsonl` | Save every decision + outcome after 10 s as training data |
+| `--explore-rate 0.2` | Share of random goal choices, so the data also contains alternatives |
 
-## Eigenes Quake-LLM trainieren
+## Training your own Quake LLM
 
-Der Ordner `training/` enthält die komplette Pipeline: Daten mit `--record`
-sammeln, mit `build_dataset.py` filtern (Ergebnis-Filter, Lehrer-Modell, DPO-Paare),
-mit `finetune.py` ein kleines Modell (z. B. Qwen2.5-1.5B) per LoRA trainieren,
-als GGUF in Ollama laden. Details: `training/README.md`.
+The `training/` folder contains the complete pipeline: collect data with `--record`,
+filter it with `build_dataset.py` (outcome filter, teacher model, DPO pairs),
+train a small model (e.g. Qwen2.5-1.5B) via LoRA with `finetune.py`,
+load it into Ollama as GGUF. Details: `training/README.md`.
 
-Zuschauen oder mitspielen: Quake starten, Konsole, `connect <server-ip>:26000`.
+To watch or join: start Quake, open the console, `connect <server-ip>:26000`.
 
-## Getestet
+## Tested
 
-Gegen Quakespasm 0.97.1 als Dedicated Server mit LibreQuake-Daten:
+Against Quakespasm 0.97.1 as a dedicated server with LibreQuake data:
 
-- **Deathmatch** (`lqdm1`, LLM-Bot gegen 3 Heuristik-Bots, 2 min):
-  LLM-Bot 15 Frags / 12 Tode, Gegner 4–10 Frags. Sammelt Waffen, Rüstung und
-  Megahealth, respawnt, wechselt Waffen.
-- **Lifte/Teleporter** (`lqdm8`, `lqdm11`): Bot mit festen Zielen, die nur per
-  Lift oder Teleporter erreichbar sind: 6/6 erreicht (Lift mit 672 und 400
-  Einheiten Hub, 4 Teleporterziele).
-- **Story** (`lq_e1m1`): Bot erkundet den Startbereich mit Weitsprüngen und
-  Treppen und bekämpft Monster. Dieser LibreQuake-Level startet allerdings mit
-  einer Rätselkette (Tor öffnet sich „von der anderen Seite“, Schleimkanal).
-  Das ist genau der Teil, den ein gutes LLM über die Tür-/Schalter-Hinweise
-  lösen soll. Mit den Original-Maps (`e1m1`) nicht getestet, da kommerziell.
-- Die LLM-Anbindung wurde mit einem simulierten Ollama-Endpunkt getestet
-  (Hintergrund-Thread, JSON-Parsing, Fallback), nicht mit einem echten Modell.
+- **Deathmatch** (`lqdm1`, LLM bot against 3 heuristic bots, 2 min):
+  LLM bot 15 frags / 12 deaths, opponents 4–10 frags. Collects weapons, armour and
+  megahealth, respawns, switches weapons.
+- **Lifts/teleporters** (`lqdm8`, `lqdm11`): bot with fixed goals that can only be reached via
+  lift or teleporter: 6/6 reached (lifts with 672 and 400
+  units of travel, 4 teleporter destinations).
+- **Campaign** (`lq_e1m1`): the bot explores the start area with long jumps and
+  stairs and fights monsters. This LibreQuake level, however, starts with
+  a chain of puzzles (gate opens "from the other side", slime channel).
+  That is exactly the part a good LLM should solve via the door/switch hints.
+  Not tested with the original maps (`e1m1`), since they are commercial.
+- The LLM integration was tested with a simulated Ollama endpoint
+  (background thread, JSON parsing, fallback), not with a real model.
 
-## Bekannte Grenzen / nächste Schritte
+## Known limits / next steps
 
-- Mehrere Bots auf einem Rechner: NetQuake-Server werfen einen Client raus,
-  wenn sich ein zweiter von derselben IP verbindet. Lokal bindet daher jeder Bot
-  an eine eigene Loopback-Adresse (127.0.0.2, .3 …). Das funktioniert unter Linux
-  bzw. in Docker. Gegen entfernte Server also ein Bot pro IP.
-- `func_train` (Plattformen auf Bahnen) und nur per Trigger aktivierbare
-  Teleporter/Lifte werden nicht genutzt.
-- Die Reflex-Schicht ist regelbasiert. Sie lässt sich später durch eine per
-  Reinforcement Learning trainierte Policy ersetzen (gleiche `Command`-Schnittstelle).
-- QuakeWorld-Server (anderes Protokoll) werden nicht unterstützt.
+- Several bots on one machine: NetQuake servers kick a client
+  when a second one connects from the same IP. Locally each bot therefore binds
+  to its own loopback address (127.0.0.2, .3 …). That works on Linux
+  and in Docker. Against remote servers, one bot per IP.
+- `func_train` (platforms on tracks) and teleporters/lifts that can only be activated
+  by a trigger are not used.
+- The reflex layer is rule-based. It can later be replaced by a policy trained with
+  reinforcement learning (same `Command` interface).
+- QuakeWorld servers (different protocol) are not supported.
 
-## Aufbau
+## Structure
 
 ```
 quakebot/
-  net.py         UDP-Transport, reliable/unreliable, Handshake
-  protocol.py    Server-Nachrichten parsen, clc_move bauen
-  state.py       Spielzustand
-  bsp.py         Karten, PAK/PK3, Kollision, Entities
-  nav.py         Wegpunkte, Grid-A*, Sprünge, Schwimmen, Türen
-  knowledge.py   Monster, Items, Waffen
-  world.py       Gegner/Items/Ziele, Text-Lage fürs LLM
-  reflex.py      20-Hz-Steuerung
-  strategist.py  LLM-Backends + Prompt
-  agent.py       ein Bot = ein Client
-  cli.py         Modi
+  net.py         UDP transport, reliable/unreliable, handshake
+  protocol.py    parse server messages, build clc_move
+  state.py       game state
+  bsp.py         maps, PAK/PK3, collision, entities
+  nav.py         waypoints, grid A*, jumps, swimming, doors
+  knowledge.py   monsters, items, weapons
+  world.py       enemies/items/goals, text situation for the LLM
+  reflex.py      20 Hz control
+  strategist.py  LLM backends + prompt
+  agent.py       one bot = one client
+  cli.py         modes
 training/
-  build_dataset.py   Aufzeichnungen -> SFT/DPO-Datensatz
-  finetune.py        LoRA-Training (GPU)
-  Modelfile          Ollama-Import
+  build_dataset.py   recordings -> SFT/DPO dataset
+  finetune.py        LoRA training (GPU)
+  Modelfile          Ollama import
 ```
