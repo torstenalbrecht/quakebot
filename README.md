@@ -1,5 +1,3 @@
-**English** · [Deutsch](README.de.md)
-
 # quakebot – an LLM plays Quake 1
 
 A bot that connects to a Quake server like a normal player and plays

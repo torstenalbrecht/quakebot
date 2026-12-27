@@ -1,42 +1,39 @@
-# Ein eigenes Quake-Taktik-LLM
+# Your own Quake tactics LLM
 
-Ziel: ein kleines, schnelles Modell (1,5–3 Mrd. Parameter), das genau eine Sache
-kann: aus der Lagebeschreibung des Bots die beste Option wählen. Es ist schneller
-und billiger als ein großes Allzweckmodell. Mit guten Daten trifft es in dieser
-Aufgabe auch bessere Entscheidungen, weil es die Folgen von Millionen echter
-Spielsekunden gesehen hat. Bewiesen ist das noch nicht, siehe Schritt 5.
+Goal: a small, fast model (1.5–3 billion parameters) that can do exactly one thing: pick the best option from the bot's
+situation report. It is faster and cheaper than a large general-purpose model. With good data it also makes better decisions
+at this task, because it has seen the consequences of millions of real seconds of play. That is not proven yet, see step 5.
 
-Ein LLM komplett von Null zu trainieren lohnt sich nicht: Sprache und Logik
-bringt ein vortrainiertes Modell schon mit. Wir bringen ihm nur Quake bei.
+Training an LLM completely from scratch isn't worthwhile: a pretrained model already brings language and logic. We only
+teach it Quake.
 
-## 1. Daten sammeln (läuft unbeaufsichtigt)
+## 1. Collect data (runs unattended)
 
 ```bash
-# 4 Bots, alle zeichnen auf, 20 % zufällige Zielwahl für Vielfalt
+# 4 bots, all recording, 20 % random goal choice for variety
 quakebot dm-bots  --map lqdm8 --bots 3 --llm none --record daten/dm8.jsonl --explore-rate 0.2 --duration 3600
 quakebot campaign --map e1m1 --llm none --record daten/e1m1.jsonl --explore-rate 0.2 --duration 3600
 ```
 
-Jede Zeile enthält: Lagebeschreibung (genau der Prompt), Optionen, gewählte
-Option, und **was in den 10 s danach passierte** (Frags, Tode, Gesundheit,
-Items, Monster, Secrets, Level geschafft) plus eine Belohnung daraus.
-Mit 4 Bots kommen etwa 10.000 Entscheidungen pro Stunde zusammen.
-Ziel für ein erstes Modell: 50.000–200.000 Entscheidungen über mehrere Karten.
+Each line contains: situation report (exactly the prompt), options, chosen option, and **what happened in the following
+10 s** (frags, deaths, health, items, monsters, secrets, level completed) plus a reward derived from it.
+With 4 bots you get about 10,000 decisions per hour.
+Target for a first model: 50,000–200,000 decisions across several maps.
 
-## 2. Datensatz bauen
+## 2. Build the dataset
 
 ```bash
 python training/build_dataset.py "daten/*.jsonl" --top 0.4 --out sft.jsonl --dpo dpo.jsonl
-# optional: ein großes Modell als Lehrer (Distillation)
+# optional: a large model as teacher (distillation)
 python training/build_dataset.py "daten/*.jsonl" --top 0.3 \
        --teacher anthropic:claude-sonnet-5-5 --teacher-max 3000 --out sft.jsonl
 ```
 
-- `--top`: nur die erfolgreichsten Entscheidungen (Verhaltensklonen mit Filter)
-- `--teacher`: das große Modell beschriftet Lagen neu, das kleine lernt dessen Urteil
-- `--dpo`: Paare „gleiche Lage, gutes vs. schlechtes Ergebnis“ für Präferenz-Training
+- `--top`: only the most successful decisions (behaviour cloning with a filter)
+- `--teacher`: the large model relabels situations, the small one learns its judgement
+- `--dpo`: pairs "same situation, good vs. bad outcome" for preference training
 
-## 3. Fine-Tuning (GPU nötig)
+## 3. Fine-tuning (GPU required)
 
 ```bash
 pip install torch "transformers>=4.45" "trl>=0.12" "peft>=0.13" datasets accelerate
@@ -44,10 +41,10 @@ python training/finetune.py --data sft.jsonl --base Qwen/Qwen2.5-1.5B-Instruct -
 python training/finetune.py --dpo dpo.jsonl --base quake-tactics/merged --out quake-tactics-dpo   # optional
 ```
 
-1,5B mit LoRA: ~1 h auf einer 24-GB-Karte für 100k Beispiele. Ohne eigene GPU:
-GPU-Server stundenweise mieten (z. B. Hetzner GEX, RunPod, Lambda).
+1.5B with LoRA: ~1 h on a 24 GB card for 100k examples. Without your own GPU: rent a GPU server by the hour
+(e.g. Hetzner GEX, RunPod, Lambda).
 
-## 4. In Ollama einbinden
+## 4. Use it in Ollama
 
 ```bash
 git clone https://github.com/ggml-org/llama.cpp
@@ -56,9 +53,9 @@ ollama create quake-tactics -f training/Modelfile
 quakebot dm-bots --map lqdm8 --bots 3 --llm ollama:quake-tactics
 ```
 
-## 5. Bewerten
+## 5. Evaluate
 
-Gleiche Karte, gleiche Gegner, mehrere Läufe, Frag-Differenz vergleichen:
+Same map, same opponents, several runs, compare the frag difference:
 
 ```bash
 for llm in none ollama:qwen2.5:7b ollama:quake-tactics; do
@@ -66,14 +63,13 @@ for llm in none ollama:qwen2.5:7b ollama:quake-tactics; do
 done
 ```
 
-## Kreislauf
+## The loop
 
-Das neue Modell spielt mit `--record` weiter → bessere Daten → nächste Runde.
-Das ist eine einfache Form von Reinforcement Learning auf der Entscheidungsebene.
+The new model keeps playing with `--record` → better data → next round.
+That is a simple form of reinforcement learning at the decision level.
 
-## Und die Reflexe?
+## And the reflexes?
 
-Zielen, Ausweichen und Bewegung sind keine Sprachaufgabe. Dafür wäre ein kleines
-neuronales Netz mit Reinforcement Learning (PPO) das richtige Werkzeug, trainiert
-über dieselbe `Command`-Schnittstelle in `reflex.py`. Das ist ein separates,
-größeres Projekt (Millionen Spielschritte, schnellere-als-Echtzeit-Server).
+Aiming, dodging and movement are not language tasks. The right tool for them would be a small neural network with
+reinforcement learning (PPO), trained through the same `Command` interface in `reflex.py`. That is a separate, larger
+project (millions of game steps, a server running faster than real time).
