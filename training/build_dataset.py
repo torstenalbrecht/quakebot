@@ -1,15 +1,15 @@
-"""Aufgezeichnete Spielentscheidungen -> Trainingsdatensatz (Chat-Format) für
-ein spezialisiertes Quake-Taktik-LLM.
+"""Recorded game decisions -> training data set (chat format) for
+a specialised Quake tactics LLM.
 
-Drei Quellen für die "richtige" Antwort, kombinierbar:
-  1. Ergebnis-Filter: nur Entscheidungen behalten, die gut ausgingen
-     (Belohnung im oberen Quantil je Modus)        -> --top 0.4
-  2. Lehrer-Modell: ein großes LLM (z.B. Claude) beschriftet die Situationen
-     neu, das kleine Modell lernt dessen Urteil   -> --teacher anthropic:claude-sonnet-5-5
-  3. Präferenzpaare für DPO: gleiche Karte + ähnliche Lage, gutes vs. schlechtes
-     Ergebnis                                       -> --dpo dpo.jsonl
+Three sources for the "right" answer, can be combined:
+  1. Outcome filter: only keep decisions that turned out well
+     (reward in the top quantile per mode)         -> --top 0.4
+  2. Teacher model: a large LLM (e.g. Claude) relabels the situations,
+     the small model learns its judgement          -> --teacher anthropic:claude-sonnet-5-5
+  3. Preference pairs for DPO: same map + similar situation, good vs. bad
+     outcome                                        -> --dpo dpo.jsonl
 
-  python training/build_dataset.py daten*.jsonl --top 0.4 --out sft.jsonl
+  python training/build_dataset.py data*.jsonl --top 0.4 --out sft.jsonl
 """
 from __future__ import annotations
 
@@ -64,16 +64,16 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("inputs", nargs="+")
     ap.add_argument("--out", default="sft.jsonl")
-    ap.add_argument("--top", type=float, default=0.4, help="Anteil der besten Entscheidungen je Modus")
-    ap.add_argument("--teacher", default=None, help="LLM-Backend, das die Lagen neu beschriftet")
+    ap.add_argument("--top", type=float, default=0.4, help="share of the best decisions per mode")
+    ap.add_argument("--teacher", default=None, help="LLM backend that relabels the situations")
     ap.add_argument("--teacher-max", type=int, default=2000)
-    ap.add_argument("--dpo", default=None, help="zusätzlich Präferenzpaare schreiben")
+    ap.add_argument("--dpo", default=None, help="also write preference pairs")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
     random.seed(args.seed)
 
     rows = load(args.inputs)
-    print(f"{len(rows)} Entscheidungen geladen")
+    print(f"{len(rows)} decisions loaded")
     by_mode = defaultdict(list)
     for r in rows:
         by_mode[r["mode"]].append(r)
@@ -83,7 +83,7 @@ def main():
         rs.sort(key=lambda r: -r["reward"])
         keep = rs[: max(1, int(len(rs) * args.top))]
         cut = keep[-1]["reward"]
-        print(f"  {mode}: {len(rs)} -> {len(keep)} behalten (Belohnung >= {cut})")
+        print(f"  {mode}: {len(rs)} -> {len(keep)} kept (reward >= {cut})")
         sft += [example(r["prompt"], answer(r["choice"], r["aggression"], explain(r))) for r in keep]
 
     if args.teacher:
@@ -98,16 +98,16 @@ def main():
                                                            str(d.get("grund", ""))[:80])))
                     ok += 1
             except Exception as e:  # keep going on single failures
-                print(f"  Lehrer-Fehler: {e}")
+                print(f"  Teacher error: {e}")
             if i % 100 == 0:
-                print(f"  Lehrer {i}/{len(sample)}")
-        print(f"  Lehrer-Beispiele: {ok}")
+                print(f"  Teacher {i}/{len(sample)}")
+        print(f"  Teacher examples: {ok}")
 
     random.shuffle(sft)
     with open(args.out, "w", encoding="utf-8") as f:
         for ex in sft:
             f.write(json.dumps(ex, ensure_ascii=False) + "\n")
-    print(f"{len(sft)} SFT-Beispiele -> {args.out}")
+    print(f"{len(sft)} SFT examples -> {args.out}")
 
     if args.dpo:
         buckets = defaultdict(list)
@@ -127,7 +127,7 @@ def main():
                     "rejected": [{"role": "assistant", "content": answer(worst["choice"], worst["aggression"])}],
                 }, ensure_ascii=False) + "\n")
                 pairs += 1
-        print(f"{pairs} DPO-Paare -> {args.dpo}")
+        print(f"{pairs} DPO pairs -> {args.dpo}")
 
 
 if __name__ == "__main__":

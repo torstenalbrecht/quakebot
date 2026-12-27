@@ -1,16 +1,16 @@
-# Beispiel: LLM-Bot gegen 3 Bots, LLM über Ollama auf dem Host.
-# Mitspielen/zuschauen: in deinem Quake-Client  connect <server-ip>:26000
+# Example: LLM bot against 3 bots, LLM via Ollama on the host.
+# Play along/watch: in your Quake client  connect <server-ip>:26000
 services:
   quakebot:
     build: .
-    network_mode: host          # NetQuake handelt pro Client einen eigenen UDP-Port aus
+    network_mode: host          # NetQuake negotiates a separate UDP port per client
     environment:
       QUAKEBOT_LLM: "ollama:qwen2.5:7b"
       OLLAMA_URL: "http://localhost:11434"
-      # ANTHROPIC_API_KEY: "..."  und QUAKEBOT_LLM: "anthropic:claude-haiku-5-5"
-    # Eigene Quake-Daten statt LibreQuake (pak0.pak/pak1.pak):
+      # ANTHROPIC_API_KEY: "..."  and QUAKEBOT_LLM: "anthropic:claude-haiku-5-5"
+    # Your own Quake data instead of LibreQuake (pak0.pak/pak1.pak):
     # volumes:
-    #   - /pfad/zu/quake/id1:/quake/qroot/id1:ro
+    #   - /path/to/quake/id1:/quake/qroot/id1:ro
     command: ["dm-bots", "--map", "lqdm1", "--bots", "3", "--chat"]
     # Story:          ["campaign", "--map", "lq_e1m1", "--difficulty", "1"]
-    # gegen Menschen: ["dm-players", "--host", "--map", "lqdm2", "--slots", "8"]
+    # against humans: ["dm-players", "--host", "--map", "lqdm2", "--slots", "8"]

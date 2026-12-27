@@ -1,12 +1,12 @@
-"""LoRA-Fine-Tuning eines kleinen Instruct-Modells auf die Quake-Taktik.
+"""LoRA fine-tuning of a small instruct model on Quake tactics.
 
-Braucht eine GPU (Qwen2.5-1.5B: ~8 GB VRAM reichen, 3B: ~16 GB).
+Needs a GPU (Qwen2.5-1.5B: ~8 GB VRAM are enough, 3B: ~16 GB).
   pip install "torch" "transformers>=4.45" "trl>=0.12" "peft>=0.13" "datasets" "accelerate"
 
   python training/finetune.py --data sft.jsonl --base Qwen/Qwen2.5-1.5B-Instruct --out quake-tactics
   python training/finetune.py --dpo dpo.jsonl --base quake-tactics/merged --out quake-tactics-dpo   # optional
 
-Danach nach GGUF konvertieren und in Ollama laden (siehe training/README.md).
+Then convert to GGUF and load into Ollama (see training/README.md).
 """
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ import argparse
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", help="SFT-Datei aus build_dataset.py")
-    ap.add_argument("--dpo", help="DPO-Paare aus build_dataset.py --dpo")
+    ap.add_argument("--data", help="SFT file from build_dataset.py")
+    ap.add_argument("--dpo", help="DPO pairs from build_dataset.py --dpo")
     ap.add_argument("--base", default="Qwen/Qwen2.5-1.5B-Instruct")
     ap.add_argument("--out", default="quake-tactics")
     ap.add_argument("--epochs", type=float, default=2)
@@ -55,7 +55,7 @@ def main():
     merged = trainer.model.merge_and_unload()
     merged.save_pretrained(f"{args.out}/merged")
     tok.save_pretrained(f"{args.out}/merged")
-    print(f"Fertig: {args.out}/merged  -> jetzt nach GGUF konvertieren (training/README.md)")
+    print(f"Done: {args.out}/merged  -> now convert to GGUF (training/README.md)")
 
 
 if __name__ == "__main__":

@@ -86,7 +86,7 @@ def make_backend(spec: str) -> Backend | None:
         return AnthropicBackend(model or "claude-haiku-5-5")
     if kind == "openai":
         return OpenAIBackend(model)
-    raise ValueError(f"Unbekanntes LLM-Backend: {spec}")
+    raise ValueError(f"Unknown LLM backend: {spec}")
 
 
 class Strategist:
@@ -144,5 +144,5 @@ class Strategist:
 def parse_json(text: str) -> dict:
     m = re.search(r"\{.*\}", text, re.S)
     if not m:
-        raise ValueError(f"kein JSON: {text[:80]!r}")
+        raise ValueError(f"not JSON: {text[:80]!r}")
     return json.loads(m.group(0))

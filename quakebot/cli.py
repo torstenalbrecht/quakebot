@@ -26,7 +26,7 @@ BOT_NAMES = ["Ranger", "Grunt", "Fiend", "Vore", "Ogre", "Zombie", "Scrag", "Kni
 def start_server(args, deathmatch: bool, maxclients: int) -> subprocess.Popen:
     engine = args.engine or os.environ.get("QUAKE_ENGINE") or shutil.which("quakespasm")
     if not engine:
-        sys.exit("Keine Quake-Engine gefunden: --engine /pfad/zu/quakespasm angeben")
+        sys.exit("No Quake engine found: specify --engine /path/to/quakespasm")
     cmd = [engine, "-dedicated", str(maxclients), "-basedir", args.basedir, "-port", str(args.port)]
     if args.game:
         cmd += ["-game", args.game]
@@ -42,7 +42,7 @@ def start_server(args, deathmatch: bool, maxclients: int) -> subprocess.Popen:
                             cwd=args.basedir)
     time.sleep(2.0)
     if proc.poll() is not None:
-        sys.exit("Server ist sofort beendet – siehe server.log")
+        sys.exit("The server exited immediately – see server.log")
     return proc
 
 
@@ -79,7 +79,7 @@ def run_agents(agents: list[Agent], duration):
 
 
 def summary(agents: list[Agent]):
-    print("\n=== Ergebnis ===")
+    print("\n=== Result ===")
     for a in agents:
         s = a.state
         frags = s.scores[s.my_slot].frags if 0 <= s.my_slot < len(s.scores) else 0
@@ -88,53 +88,53 @@ def summary(agents: list[Agent]):
         llm = ""
         if a.strategist and a.strategist.backend:
             llm = f", LLM-Aufrufe {a.strategist.calls} (Fehler {a.strategist.failures})"
-        print(f"{a.name:10s} {extra}, Tode {a.stats['deaths']}{llm}")
+        print(f"{a.name:10s} {extra}, deaths {a.stats['deaths']}{llm}")
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="quakebot", description="LLM-gesteuerter Quake-1-Bot")
+    p = argparse.ArgumentParser(prog="quakebot", description="LLM-controlled Quake 1 bot")
     sub = p.add_subparsers(dest="mode", required=True)
 
     def common(sp):
         sp.add_argument("--llm", default=os.environ.get("QUAKEBOT_LLM", "ollama:qwen2.5:7b"),
-                        help="ollama:<modell> | anthropic:<modell> | openai:<modell> | none")
-        sp.add_argument("--think", type=float, default=3.0, help="Sekunden zwischen LLM-Entscheidungen")
+                        help="ollama:<model> | anthropic:<model> | openai:<model> | none")
+        sp.add_argument("--think", type=float, default=3.0, help="seconds between LLM decisions")
         sp.add_argument("--name", default="LLM-Bot")
-        sp.add_argument("--skill", type=float, default=0.7, help="Zielgenauigkeit/Reaktion 0..1")
+        sp.add_argument("--skill", type=float, default=0.7, help="aim accuracy/reaction 0..1")
         sp.add_argument("--aggression", type=float, default=0.6)
-        sp.add_argument("--chat", action="store_true", help="LLM darf im Spiel chatten")
+        sp.add_argument("--chat", action="store_true", help="the LLM may chat in the game")
         sp.add_argument("--basedir", default=os.environ.get("QUAKE_BASEDIR", "."),
-                        help="Quake-Verzeichnis mit id1/ (für Karten)")
-        sp.add_argument("--game", default=None, help="Mod-Verzeichnis, z.B. lq1")
-        sp.add_argument("--engine", default=None, help="Pfad zu quakespasm (für lokalen Server)")
+                        help="Quake directory with id1/ (for maps)")
+        sp.add_argument("--game", default=None, help="mod directory, e.g. lq1")
+        sp.add_argument("--engine", default=None, help="path to quakespasm (for a local server)")
         sp.add_argument("--port", type=int, default=26000)
-        sp.add_argument("--duration", type=float, default=None, help="nach N Sekunden beenden")
+        sp.add_argument("--duration", type=float, default=None, help="quit after N seconds")
         sp.add_argument("--logdir", default=".")
-        sp.add_argument("--record", default=None, metavar="DATEI.jsonl",
-                        help="Entscheidungen + Ergebnis als Trainingsdaten speichern")
+        sp.add_argument("--record", default=None, metavar="FILE.jsonl",
+                        help="save decisions + outcome as training data")
         sp.add_argument("--explore-rate", type=float, default=0.0,
-                        help="Anteil zufälliger Zielwahl (für vielfältigere Trainingsdaten)")
+                        help="share of random goal choices (for more varied training data)")
 
-    c = sub.add_parser("campaign", help="Story/Einzelspieler-Kampagne spielen")
+    c = sub.add_parser("campaign", help="play the story/single-player campaign")
     common(c)
     c.add_argument("--map", default="e1m1")
     c.add_argument("--difficulty", type=int, default=1, choices=[0, 1, 2, 3])
-    c.add_argument("--server", default=None, help="vorhandenen Server nutzen statt lokal starten")
+    c.add_argument("--server", default=None, help="use an existing server instead of starting one locally")
 
-    b = sub.add_parser("dm-bots", help="Deathmatch gegen andere Bots")
+    b = sub.add_parser("dm-bots", help="deathmatch against other bots")
     common(b)
     b.add_argument("--map", default="dm4")
     b.add_argument("--bots", type=int, default=3)
     b.add_argument("--bot-skill", type=float, default=0.5)
-    b.add_argument("--bot-llm", default="none", help="LLM auch für die Gegner-Bots (teuer)")
+    b.add_argument("--bot-llm", default="none", help="LLM for the enemy bots too (expensive)")
     b.add_argument("--fraglimit", type=int, default=20)
     b.add_argument("--timelimit", type=int, default=10)
-    b.add_argument("--slots", type=int, default=2, help="freie Plätze für Zuschauer/Menschen")
+    b.add_argument("--slots", type=int, default=2, help="free slots for spectators/humans")
 
-    h = sub.add_parser("dm-players", help="Deathmatch gegen menschliche Spieler")
+    h = sub.add_parser("dm-players", help="deathmatch against human players")
     common(h)
-    h.add_argument("--server", default=None, help="host:port eines Servers mit Menschen")
-    h.add_argument("--host", action="store_true", help="selbst einen Server hosten")
+    h.add_argument("--server", default=None, help="host:port of a server with humans")
+    h.add_argument("--host", action="store_true", help="host a server yourself")
     h.add_argument("--map", default="dm4")
     h.add_argument("--fraglimit", type=int, default=20)
     h.add_argument("--timelimit", type=int, default=15)
@@ -166,7 +166,7 @@ def main(argv=None):
                                 bind_ip=f"127.0.0.{i + 2}",
                                 record=(args.record.replace(".jsonl", f".bot{i}.jsonl") if args.record else None),
                                 explore_rate=max(args.explore_rate, 0.2) if args.record else 0.0))
-        print(f"Zuschauen/mitspielen: in Quake 'connect 127.0.0.1:{port}' (oder deine Server-IP)")
+        print(f"Watch/play along: in Quake 'connect 127.0.0.1:{port}' (or your server IP)")
 
     elif args.mode == "dm-players":
         if args.server:
@@ -174,9 +174,9 @@ def main(argv=None):
         elif args.host:
             server = start_server(args, deathmatch=True, maxclients=args.slots)
             host, port = "127.0.0.1", args.port
-            print(f"Server läuft. Mitspieler verbinden sich mit 'connect <deine-IP>:{port}'")
+            print(f"Server is running. Other players connect with 'connect <your-IP>:{port}'")
         else:
-            sys.exit("--server host:port oder --host angeben")
+            sys.exit("specify --server host:port or --host")
         agents.append(llm_bot(args, host, port))
 
     try:

@@ -1,6 +1,6 @@
-# Quake-1-Bot mit LLM. Baut Quakespasm und (optional) die freien LibreQuake-Daten.
-#   docker build -t quakebot .                         # mit LibreQuake
-#   docker build -t quakebot --build-arg LIBREQUAKE=0 . # nur Engine, eigene id1 mounten
+# Quake 1 bot with an LLM. Builds Quakespasm and (optionally) the free LibreQuake data.
+#   docker build -t quakebot .                         # with LibreQuake
+#   docker build -t quakebot --build-arg LIBREQUAKE=0 . # engine only, mount your own id1
 FROM ubuntu:24.04 AS build
 ARG LIBREQUAKE=1
 RUN apt-get update && apt-get install -y --no-install-recommends \

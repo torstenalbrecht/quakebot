@@ -72,7 +72,7 @@ class BSP:
         elif struct.unpack_from("<i", data)[0] == 29:
             self.bsp2 = False
         else:
-            raise ValueError(f"BSP-Version {version!r} nicht unterstützt")
+            raise ValueError(f"BSP version {version!r} not supported")
         lumps = [struct.unpack_from("<ii", data, 4 + 8 * i) for i in range(15)]
 
         def lump(i):

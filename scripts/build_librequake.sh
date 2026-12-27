@@ -38,4 +38,4 @@ for m in $MAPS; do
 done
 cd "$OUT"
 mkdir -p qroot && ln -sfn "$OUT/src/LibreQuake/lq1" qroot/id1
-echo "Fertig: --engine $OUT/quakespasm --basedir $OUT/qroot"
+echo "Done: --engine $OUT/quakespasm --basedir $OUT/qroot"
