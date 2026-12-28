@@ -69,8 +69,11 @@ class OpenAIBackend(Backend):
 
 
 def _post(url, body, headers=None, timeout=20):
+    if not url.startswith(("http://", "https://")):
+        raise ValueError(f"LLM address must start with http:// or https://: {url}")
     req = urllib.request.Request(url, data=json.dumps(body).encode(),
                                  headers={"content-type": "application/json", **(headers or {})})
+    # nosemgrep: dynamic-urllib-use-detected -- only http(s), checked above
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read())
 

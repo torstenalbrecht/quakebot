@@ -8,8 +8,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libembree-dev libtbb-dev zlib1g-dev && rm -rf /var/lib/apt/lists/*
 COPY scripts/build_librequake.sh /build.sh
 RUN if [ "$LIBREQUAKE" = "1" ]; then OUT=/quake bash /build.sh; \
-    else mkdir -p /quake/qroot/id1 && cd /tmp && git clone --depth 1 https://github.com/sezero/quakespasm.git \
-         && make -C quakespasm/Quake USE_SDL2=1 USE_CODEC_MP3=0 && cp quakespasm/Quake/quakespasm /quake/; fi \
+    else mkdir -p /quake/qroot/id1 && git clone --depth 1 https://github.com/sezero/quakespasm.git /tmp/quakespasm \
+         && make -C /tmp/quakespasm/Quake USE_SDL2=1 USE_CODEC_MP3=0 && cp /tmp/quakespasm/Quake/quakespasm /quake/; fi \
  && mkdir -p /out/qroot && cp /quake/quakespasm /out/ \
  && cp -rL /quake/qroot/id1 /out/qroot/id1
 
@@ -24,5 +24,8 @@ COPY training ./training
 RUN pip install --no-cache-dir .
 ENV QUAKE_ENGINE=/quake/quakespasm QUAKE_BASEDIR=/quake/qroot
 EXPOSE 26000/udp
+# Don't run as root. /app belongs to the bot, because server.log and the recordings (--record) go there.
+RUN useradd --create-home --uid 1000 bot && chown bot:bot /app && chmod -R a+rX /quake
+USER bot
 ENTRYPOINT ["quakebot"]
 CMD ["dm-bots", "--map", "lqdm1", "--bots", "3"]

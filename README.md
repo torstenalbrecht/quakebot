@@ -67,7 +67,10 @@ OUT=$HOME/quake bash scripts/build_librequake.sh
 quakebot dm-bots --engine ~/quake/quakespasm --basedir ~/quake/qroot --map lqdm1 --bots 3
 ```
 
-Or with Docker: `docker compose up --build` (see `docker-compose.yml`).
+Or with Docker: `docker compose up --build` (see `docker-compose.yml`). In the container the
+bot runs as user 1000, not as root. If you mount a folder for recordings, that user must be
+allowed to write to it: `mkdir -p daten && sudo chown 1000 daten`, then
+`-v ./daten:/app/daten` and `--record daten/dm8.jsonl`.
 
 ## LLM backends
 

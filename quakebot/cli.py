@@ -38,6 +38,8 @@ def start_server(args, deathmatch: bool, maxclients: int) -> subprocess.Popen:
     cmd += ["+map", args.map]
     log = open(os.path.join(args.logdir, "server.log"), "w")
     print(f"[server] {' '.join(cmd)}")
+    # A list without a shell: every value stays a single argument. The engine is chosen by whoever starts the bot.
+    # nosemgrep: dangerous-subprocess-use-tainted-env-args
     proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                             cwd=args.basedir)
     time.sleep(2.0)
